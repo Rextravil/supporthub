@@ -1,0 +1,313 @@
+# ===================================================================
+# Microsserviços da aplicação.
+#
+# Padrões aplicados em todos os Deployments:
+#  * replicas: 2 + RollingUpdate com maxUnavailable 0 -> deploy sem downtime
+#  * readinessProbe (/ready): o pod só recebe tráfego quando o banco/Redis
+#    respondem; livenessProbe (/health): reinicia o container se travar
+#  * resources.requests/limits: necessários para o HPA calcular % de CPU
+#  * anotações prometheus.io/*: o Prometheus descobre os pods sozinho
+#  * securityContext: roda como usuário sem privilégios
+#
+# imagePullPolicy: IfNotPresent -> usa as imagens construídas localmente
+# (docker compose build). Se publicar no Docker Hub, troque o prefixo
+# "supporthub/" pelo seu usuário do Docker Hub.
+# ===================================================================
+
+# ---------------------------- ticket-service ----------------------------
+apiVersion: v1
+kind: Service
+metadata:
+  name: ticket-service
+  namespace: supporthub
+  labels: { app: ticket-service }
+spec:
+  selector: { app: ticket-service }
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ticket-service
+  namespace: supporthub
+  labels: { app: ticket-service }
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }
+  selector:
+    matchLabels: { app: ticket-service }
+  template:
+    metadata:
+      labels: { app: ticket-service, tier: backend }
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8000"
+        prometheus.io/path: "/metrics"
+    spec:
+      securityContext: { runAsNonRoot: true, runAsUser: 10001 }
+      containers:
+        - name: ticket-service
+          image: supporthub/ticket-service:1.0.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - configMapRef: { name: supporthub-config }
+          env:
+            - name: SERVICE_NAME
+              value: ticket-service
+            - name: DATABASE_URL
+              valueFrom: { secretKeyRef: { name: supporthub-secrets, key: TICKETS_DATABASE_URL } }
+          # startupProbe: dá até 2 min para o serviço subir (ex.: esperando o
+          # PostgreSQL na 1ª inicialização). Enquanto ela não passa, a liveness
+          # probe não roda — evita reinícios desnecessários no boot.
+          startupProbe:
+            httpGet: { path: /health, port: 8000 }
+            periodSeconds: 5
+            failureThreshold: 24
+          readinessProbe:
+            httpGet: { path: /ready, port: 8000 }
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet: { path: /health, port: 8000 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            failureThreshold: 3
+          resources:
+            requests: { cpu: 100m, memory: 64Mi }
+            limits: { cpu: 500m, memory: 256Mi }
+---
+# ------------------------------ kb-service ------------------------------
+apiVersion: v1
+kind: Service
+metadata:
+  name: kb-service
+  namespace: supporthub
+  labels: { app: kb-service }
+spec:
+  selector: { app: kb-service }
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kb-service
+  namespace: supporthub
+  labels: { app: kb-service }
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }
+  selector:
+    matchLabels: { app: kb-service }
+  template:
+    metadata:
+      labels: { app: kb-service, tier: backend }
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8000"
+        prometheus.io/path: "/metrics"
+    spec:
+      securityContext: { runAsNonRoot: true, runAsUser: 10001 }
+      containers:
+        - name: kb-service
+          image: supporthub/kb-service:1.0.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - configMapRef: { name: supporthub-config }
+          env:
+            - name: SERVICE_NAME
+              value: kb-service
+            - name: DATABASE_URL
+              valueFrom: { secretKeyRef: { name: supporthub-secrets, key: KB_DATABASE_URL } }
+          # startupProbe: dá até 2 min para o serviço subir (ex.: esperando o
+          # PostgreSQL na 1ª inicialização). Enquanto ela não passa, a liveness
+          # probe não roda — evita reinícios desnecessários no boot.
+          startupProbe:
+            httpGet: { path: /health, port: 8000 }
+            periodSeconds: 5
+            failureThreshold: 24
+          readinessProbe:
+            httpGet: { path: /ready, port: 8000 }
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /health, port: 8000 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 100m, memory: 64Mi }
+            limits: { cpu: 500m, memory: 256Mi }
+---
+# ---------------------------- chatbot-service ----------------------------
+apiVersion: v1
+kind: Service
+metadata:
+  name: chatbot-service
+  namespace: supporthub
+  labels: { app: chatbot-service }
+spec:
+  selector: { app: chatbot-service }
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: chatbot-service
+  namespace: supporthub
+  labels: { app: chatbot-service }
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }
+  selector:
+    matchLabels: { app: chatbot-service }
+  template:
+    metadata:
+      labels: { app: chatbot-service, tier: backend }
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8000"
+        prometheus.io/path: "/metrics"
+    spec:
+      securityContext: { runAsNonRoot: true, runAsUser: 10001 }
+      containers:
+        - name: chatbot-service
+          image: supporthub/chatbot-service:1.0.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - configMapRef: { name: supporthub-config }
+          env:
+            - name: SERVICE_NAME
+              value: chatbot-service
+          # startupProbe: dá até 2 min para o serviço subir (ex.: esperando o
+          # PostgreSQL na 1ª inicialização). Enquanto ela não passa, a liveness
+          # probe não roda — evita reinícios desnecessários no boot.
+          startupProbe:
+            httpGet: { path: /health, port: 8000 }
+            periodSeconds: 5
+            failureThreshold: 24
+          readinessProbe:
+            httpGet: { path: /ready, port: 8000 }
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /health, port: 8000 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 100m, memory: 64Mi }
+            limits: { cpu: 500m, memory: 192Mi }
+---
+# -------------------------- notification-worker --------------------------
+# Worker não recebe tráfego HTTP de usuários, então não precisa de Service
+# para a aplicação; o Prometheus coleta direto do pod (porta 8000).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notification-worker
+  namespace: supporthub
+  labels: { app: notification-worker }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: notification-worker }
+  template:
+    metadata:
+      labels: { app: notification-worker, tier: worker }
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8000"
+        prometheus.io/path: "/metrics"
+    spec:
+      securityContext: { runAsNonRoot: true, runAsUser: 10001 }
+      terminationGracePeriodSeconds: 20   # tempo para terminar o evento atual após SIGTERM
+      containers:
+        - name: notification-worker
+          image: supporthub/notification-worker:1.0.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - configMapRef: { name: supporthub-config }
+          env:
+            - name: SERVICE_NAME
+              value: notification-worker
+          livenessProbe:
+            httpGet: { path: /metrics, port: 8000 }
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { cpu: 250m, memory: 128Mi }
+---
+# ---------------------- frontend + API gateway (Nginx) ----------------------
+# NodePort 30080 -> acessível em http://localhost:30080 (Docker Desktop)
+# ou http://<minikube ip>:30080. Também exposto pelo Ingress (04-ingress).
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+  namespace: supporthub
+  labels: { app: frontend }
+spec:
+  type: NodePort
+  selector: { app: frontend }
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80
+      nodePort: 30080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+  namespace: supporthub
+  labels: { app: frontend }
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }
+  selector:
+    matchLabels: { app: frontend }
+  template:
+    metadata:
+      labels: { app: frontend, tier: frontend }
+    spec:
+      containers:
+        - name: frontend
+          image: supporthub/frontend:1.0.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 80
+          readinessProbe:
+            httpGet: { path: /healthz, port: 80 }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: 80 }
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 50m, memory: 32Mi }
+            limits: { cpu: 250m, memory: 128Mi }

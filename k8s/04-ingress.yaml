@@ -1,0 +1,34 @@
+# ===================================================================
+# Ingress (OPCIONAL): expõe a aplicação por nome de host em vez de
+# NodePort. Requer um Ingress Controller (ex.: ingress-nginx):
+#   minikube addons enable ingress
+# e uma linha no arquivo hosts apontando supporthub.local para o IP
+# do cluster (127.0.0.1 no Docker Desktop / "minikube ip" no minikube).
+# Sem Ingress Controller este objeto é simplesmente ignorado.
+# ===================================================================
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: supporthub
+  namespace: supporthub
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: supporthub.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: frontend
+                port: { number: 80 }
+    - host: grafana.supporthub.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: grafana
+                port: { number: 3000 }

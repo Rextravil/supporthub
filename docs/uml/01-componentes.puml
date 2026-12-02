@@ -1,0 +1,69 @@
+@startuml componentes
+' ===================================================================
+' Diagrama de Componentes UML - SupportHub
+' Renderize em https://www.plantuml.com/plantuml ou com a extensão
+' "PlantUML" do VS Code (Alt+D) para gerar PNG/SVG.
+' ===================================================================
+title SupportHub - Diagrama de Componentes
+skinparam componentStyle uml2
+skinparam shadowing false
+left to right direction
+
+actor Cliente
+actor "Agente de suporte" as Agente
+
+package "Borda" {
+  component "frontend\n(Nginx 1.27)\nUI + API Gateway" as FE
+}
+
+package "Microsserviços (Python 3.12 / FastAPI)" {
+  component "ticket-service" as TS
+  component "kb-service" as KB
+  component "chatbot-service" as CB
+  component "notification-worker" as NW
+
+  interface "REST /tickets" as ITS
+  interface "REST /articles, /search" as IKB
+  interface "REST /chat" as ICB
+}
+
+package "Dados" {
+  database "PostgreSQL 16\n(tickets_db)" as DBT
+  database "PostgreSQL 16\n(kb_db)" as DBK
+  queue "Redis 7\nfila de eventos\n+ sessões do chat" as R
+}
+
+package "Observabilidade" {
+  component "Prometheus" as P
+  component "Grafana" as G
+}
+
+component "Mailpit (SMTP)" as MAIL
+
+Cliente --> FE : HTTP :80
+Agente --> FE : HTTP :80
+
+TS - ITS
+KB - IKB
+CB - ICB
+
+FE ..> ITS : /api/tickets
+FE ..> IKB : /api/kb
+FE ..> ICB : /api/chat
+
+CB ..> IKB : busca artigo
+CB ..> ITS : abre chamado
+CB --> R : sessão (GET/SET)
+
+TS --> DBT : SQL
+KB --> DBK : SQL
+TS --> R : LPUSH evento
+NW --> R : BRPOP evento
+NW --> MAIL : SMTP
+
+P ..> TS : scrape /metrics
+P ..> KB : scrape /metrics
+P ..> CB : scrape /metrics
+P ..> NW : scrape /metrics
+G --> P : PromQL
+@enduml

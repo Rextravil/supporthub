@@ -1,0 +1,38 @@
+# Configuração do Prometheus para o ambiente Docker Compose.
+#
+# Usamos "dns_sd_configs" em vez de alvos fixos: o DNS interno do Docker
+# devolve o IP de TODAS as réplicas de um serviço. Assim, ao rodar
+#   docker compose up -d --scale ticket-service=3
+# o Prometheus passa a coletar métricas das 3 réplicas automaticamente.
+global:
+  scrape_interval: 10s
+  evaluation_interval: 10s
+
+scrape_configs:
+  - job_name: ticket-service
+    dns_sd_configs:
+      - names: [ticket-service]
+        type: A
+        port: 8000
+
+  - job_name: kb-service
+    dns_sd_configs:
+      - names: [kb-service]
+        type: A
+        port: 8000
+
+  - job_name: chatbot-service
+    dns_sd_configs:
+      - names: [chatbot-service]
+        type: A
+        port: 8000
+
+  - job_name: notification-worker
+    dns_sd_configs:
+      - names: [notification-worker]
+        type: A
+        port: 8000
+
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]

@@ -1,0 +1,76 @@
+@startuml implantacao
+' ===================================================================
+' Diagrama de Implantação UML - SupportHub no Kubernetes
+' ===================================================================
+title SupportHub - Diagrama de Implantação (Kubernetes)
+skinparam shadowing false
+
+node "Cluster Kubernetes" {
+  node "Namespace: supporthub" {
+
+    artifact "ConfigMap\nsupporthub-config" as CM
+    artifact "Secret\nsupporthub-secrets" as SEC
+
+    node "Deployment frontend\n(2..4 pods, HPA)" as DFE {
+      component "nginx:1.27-alpine" as FE
+    }
+    node "Deployment ticket-service\n(2..6 pods, HPA)" as DTS {
+      component "supporthub/ticket-service" as TS
+    }
+    node "Deployment kb-service\n(2..6 pods, HPA)" as DKB {
+      component "supporthub/kb-service" as KB
+    }
+    node "Deployment chatbot-service\n(2..8 pods, HPA)" as DCB {
+      component "supporthub/chatbot-service" as CB
+    }
+    node "Deployment notification-worker\n(1 pod)" as DNW {
+      component "supporthub/notification-worker" as NW
+    }
+    node "StatefulSet postgres\n(1 pod + PVC 1Gi)" as SPG {
+      database "postgres:16-alpine" as PG
+    }
+    node "Deployment redis" as DR {
+      queue "redis:7-alpine" as R
+    }
+    node "Deployment prometheus" as DP {
+      component "prom/prometheus" as P
+    }
+    node "Deployment grafana" as DG {
+      component "grafana/grafana" as G
+    }
+    node "Deployment mailpit" as DM {
+      component "axllent/mailpit" as M
+    }
+
+    artifact "HPA (CPU 70%)" as HPA
+  }
+}
+
+actor Usuario
+Usuario --> FE : NodePort 30080 / Ingress
+Usuario --> G : NodePort 30030
+
+FE --> TS : Service ticket-service:8000
+FE --> KB : Service kb-service:8000
+FE --> CB : Service chatbot-service:8000
+CB --> KB
+CB --> TS
+CB --> R
+TS --> PG : Service postgres:5432
+KB --> PG
+TS --> R : Service redis:6379
+NW --> R
+NW --> M : SMTP 1025
+P ..> DTS : kubernetes_sd (pods anotados)
+P ..> DKB
+P ..> DCB
+P ..> DNW
+G --> P
+
+HPA ..> DTS : escala
+HPA ..> DKB : escala
+HPA ..> DCB : escala
+HPA ..> DFE : escala
+CM ..> DTS : envFrom
+SEC ..> DTS : secretKeyRef
+@enduml

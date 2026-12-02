@@ -1,0 +1,47 @@
+# -------------------------------------------------------------------
+# Namespace: isola todos os recursos do SupportHub no cluster.
+# -------------------------------------------------------------------
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: supporthub
+  labels:
+    app.kubernetes.io/part-of: supporthub
+---
+# -------------------------------------------------------------------
+# ConfigMap: configurações NÃO sensíveis, injetadas como variáveis de
+# ambiente nos pods (envFrom). Mudou aqui -> "kubectl rollout restart".
+# -------------------------------------------------------------------
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: supporthub-config
+  namespace: supporthub
+data:
+  LOG_LEVEL: "INFO"
+  REDIS_URL: "redis://redis:6379/0"
+  EVENTS_QUEUE: "helpdesk:ticket_events"
+  KB_SERVICE_URL: "http://kb-service:8000"
+  TICKET_SERVICE_URL: "http://ticket-service:8000"
+  ANSWER_THRESHOLD: "0.5"
+  AGENTS: "Ana,Bruno,Carla"
+  SMTP_HOST: "mailpit"
+  SMTP_PORT: "1025"
+---
+# -------------------------------------------------------------------
+# Secret: dados sensíveis (senhas e URLs com senha).
+# "stringData" aceita texto puro; o Kubernetes guarda em base64.
+# Em produção usaríamos Sealed Secrets / Vault / External Secrets.
+# -------------------------------------------------------------------
+apiVersion: v1
+kind: Secret
+metadata:
+  name: supporthub-secrets
+  namespace: supporthub
+type: Opaque
+stringData:
+  POSTGRES_USER: "helpdesk"
+  POSTGRES_PASSWORD: "helpdesk-k8s-2026"
+  TICKETS_DATABASE_URL: "postgresql+psycopg2://helpdesk:helpdesk-k8s-2026@postgres:5432/tickets_db"
+  KB_DATABASE_URL: "postgresql+psycopg2://helpdesk:helpdesk-k8s-2026@postgres:5432/kb_db"
+  GRAFANA_ADMIN_PASSWORD: "admin"

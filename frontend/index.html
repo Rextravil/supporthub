@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SupportHub — Central de Suporte</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="logo">◆</span> SupportHub</div>
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-view="portal">Central de ajuda</button>
+      <button class="tab" data-view="chat">Chat</button>
+      <button class="tab" data-view="novo">Abrir chamado</button>
+      <button class="tab" data-view="agente">Painel do agente</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- ============ Portal de autoatendimento (kb-service) ============ -->
+    <section id="view-portal" class="view active">
+      <h1>Como podemos ajudar?</h1>
+      <form id="kb-search-form" class="search">
+        <input id="kb-q" type="search" placeholder="Ex.: esqueci minha senha" autocomplete="off">
+        <button type="submit">Buscar</button>
+      </form>
+      <div id="kb-results" class="cards"></div>
+      <div id="kb-article" class="article hidden"></div>
+    </section>
+
+    <!-- ============ Chat ao vivo com bot (chatbot-service) ============ -->
+    <section id="view-chat" class="view">
+      <h1>Chat com o suporte</h1>
+      <div class="chat-identity">
+        <input id="chat-name" placeholder="Seu nome (opcional)">
+        <input id="chat-email" type="email" placeholder="Seu e-mail (para receber o chamado)">
+      </div>
+      <div id="chat-log" class="chat-log" aria-live="polite"></div>
+      <form id="chat-form" class="chat-input">
+        <input id="chat-msg" placeholder="Digite sua mensagem..." autocomplete="off" required>
+        <button type="submit">Enviar</button>
+      </form>
+      <p class="hint">Dica: pergunte "como cancelo minha assinatura?" ou digite "falar com atendente".</p>
+    </section>
+
+    <!-- ============ Abrir chamado (ticket-service) ============ -->
+    <section id="view-novo" class="view">
+      <h1>Abrir um chamado</h1>
+      <form id="ticket-form" class="form">
+        <label>Nome <input name="customer_name" required minlength="2"></label>
+        <label>E-mail <input name="customer_email" type="email" required></label>
+        <label>Assunto <input name="subject" required minlength="3"></label>
+        <label>Descrição <textarea name="description" rows="5" required minlength="3"></textarea></label>
+        <p class="hint">A prioridade é definida automaticamente pela triagem do sistema.</p>
+        <button type="submit">Enviar chamado</button>
+      </form>
+      <div id="ticket-result"></div>
+    </section>
+
+    <!-- ============ Painel do agente (ticket-service) ============ -->
+    <section id="view-agente" class="view">
+      <h1>Painel do agente</h1>
+      <div id="stats" class="stats"></div>
+      <div class="filters">
+        <select id="f-status">
+          <option value="">Todos os status</option>
+          <option value="aberto">Aberto</option>
+          <option value="em_andamento">Em andamento</option>
+          <option value="aguardando_cliente">Aguardando cliente</option>
+          <option value="resolvido">Resolvido</option>
+          <option value="fechado">Fechado</option>
+        </select>
+        <select id="f-priority">
+          <option value="">Todas as prioridades</option>
+          <option value="urgente">Urgente</option>
+          <option value="alta">Alta</option>
+          <option value="media">Média</option>
+          <option value="baixa">Baixa</option>
+        </select>
+        <button id="refresh">Atualizar</button>
+      </div>
+      <div class="agent-layout">
+        <table class="tickets">
+          <thead><tr><th>#</th><th>Assunto</th><th>Cliente</th><th>Canal</th><th>Prioridade</th><th>Status</th><th>Agente</th></tr></thead>
+          <tbody id="tickets-body"></tbody>
+        </table>
+        <aside id="ticket-detail" class="detail hidden"></aside>
+      </div>
+    </section>
+  </main>
+
+  <footer>SupportHub · Trabalho Final DevOps · João Maia Reis &amp; Pedro Maia Reis</footer>
+  <script src="app.js"></script>
+</body>
+</html>

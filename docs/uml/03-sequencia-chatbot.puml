@@ -1,0 +1,46 @@
+@startuml sequencia
+' ===================================================================
+' Diagrama de Sequência UML - pergunta no chat que vira chamado
+' ===================================================================
+title SupportHub - Sequência: chat sem resposta -> chamado -> e-mail
+skinparam shadowing false
+autonumber
+
+actor Cliente
+participant "frontend\n(Nginx)" as FE
+participant "chatbot-service" as CB
+participant "kb-service" as KB
+participant "ticket-service" as TS
+database "PostgreSQL" as DB
+queue "Redis" as R
+participant "notification-worker" as NW
+participant "Mailpit" as M
+
+Cliente -> FE : POST /api/chat {"message": "erro ao exportar PDF"}
+FE -> CB : POST /chat
+CB -> R : GET sessão
+CB -> KB : GET /search?q=erro ao exportar PDF
+KB -> DB : SELECT articles
+KB --> CB : [] (score < 0.5)
+CB -> R : SET sessão (pending_question)
+CB --> FE : "Não encontrei. Quer abrir um chamado? (sim/não)"
+FE --> Cliente : resposta
+
+Cliente -> FE : POST /api/chat {"message": "sim"}
+FE -> CB : POST /chat
+CB -> R : GET sessão
+CB -> TS : POST /tickets (channel=chat, histórico)
+TS -> TS : classify_priority() + pick_agent()
+TS -> R : INCR contador round-robin
+TS -> DB : INSERT ticket
+TS -> R : LPUSH ticket.created
+TS --> CB : 201 {id: 42}
+CB --> FE : "Abri o chamado #42"
+FE --> Cliente : resposta
+
+... assíncrono ...
+NW -> R : BRPOP ticket_events
+R --> NW : ticket.created
+NW -> M : SMTP para cliente
+NW -> M : SMTP para agente
+@enduml

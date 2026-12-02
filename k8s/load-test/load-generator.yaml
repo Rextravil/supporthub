@@ -1,0 +1,36 @@
+# ===================================================================
+# Gerador de carga para demonstrar o HPA (NÃO faz parte do deploy normal;
+# fica numa subpasta para não ser aplicado por "kubectl apply -f k8s/").
+#
+#   kubectl apply  -f k8s/load-test/load-generator.yaml   # inicia a carga
+#   kubectl -n supporthub get hpa -w                      # acompanha o HPA
+#   kubectl delete -f k8s/load-test/load-generator.yaml   # para a carga
+# ===================================================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: load-generator
+  namespace: supporthub
+spec:
+  replicas: 4
+  selector:
+    matchLabels: { app: load-generator }
+  template:
+    metadata:
+      labels: { app: load-generator }
+    spec:
+      containers:
+        - name: load
+          image: busybox:1.36
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              while true; do
+                wget -q -O- "http://kb-service:8000/search?q=redefinir+senha+login" > /dev/null
+                wget -q -O- --header="Content-Type: application/json" \
+                  --post-data='{"message":"como cancelo minha assinatura"}' \
+                  http://chatbot-service:8000/chat > /dev/null
+              done
+          resources:
+            requests: { cpu: 10m, memory: 8Mi }
+            limits: { cpu: 200m, memory: 32Mi }

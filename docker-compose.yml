@@ -1,0 +1,149 @@
+# ===================================================================
+# SupportHub - ambiente completo em Docker Compose
+#
+#   docker compose up -d --build        # sobe tudo
+#   docker compose ps                   # status (coluna "health")
+#   docker compose logs -f ticket-service
+#   docker compose up -d --scale ticket-service=3   # escala horizontal
+#   docker compose down                 # derruba (mantém os dados)
+#   docker compose down -v              # derruba e apaga os volumes
+#
+# Endereços:
+#   App (frontend + API gateway) ... http://localhost:8080
+#   Grafana (admin/admin) .......... http://localhost:3000
+#   Prometheus ..................... http://localhost:9090
+#   Mailpit (e-mails enviados) ..... http://localhost:8025
+# ===================================================================
+name: supporthub
+
+# Variáveis comuns reaproveitadas pelos serviços Python (âncora YAML)
+x-python-env: &python-env
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  REDIS_URL: redis://redis:6379/0
+  EVENTS_QUEUE: helpdesk:ticket_events
+
+services:
+  # ---------------- Infraestrutura (imagens oficiais do Docker Hub) ----------------
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-helpdesk}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-helpdesk}
+      POSTGRES_DB: helpdesk
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-helpdesk} -d helpdesk"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]   # persiste a fila em disco
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "8025:8025"   # interface web com os e-mails capturados
+    restart: unless-stopped
+
+  # ---------------- Microsserviços da aplicação ----------------
+  ticket-service:
+    build: ./services/ticket-service
+    image: supporthub/ticket-service:1.0.0
+    environment:
+      <<: *python-env
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-helpdesk}:${POSTGRES_PASSWORD:-helpdesk}@postgres:5432/tickets_db
+      AGENTS: ${AGENTS:-Ana,Bruno,Carla}
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    restart: unless-stopped
+
+  kb-service:
+    build: ./services/kb-service
+    image: supporthub/kb-service:1.0.0
+    environment:
+      <<: *python-env
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-helpdesk}:${POSTGRES_PASSWORD:-helpdesk}@postgres:5432/kb_db
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: unless-stopped
+
+  chatbot-service:
+    build: ./services/chatbot-service
+    image: supporthub/chatbot-service:1.0.0
+    environment:
+      <<: *python-env
+      KB_SERVICE_URL: http://kb-service:8000
+      TICKET_SERVICE_URL: http://ticket-service:8000
+      ANSWER_THRESHOLD: "0.5"
+    depends_on:
+      redis: { condition: service_healthy }
+      kb-service: { condition: service_started }
+      ticket-service: { condition: service_started }
+    restart: unless-stopped
+
+  notification-worker:
+    build: ./services/notification-worker
+    image: supporthub/notification-worker:1.0.0
+    environment:
+      <<: *python-env
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+    depends_on:
+      redis: { condition: service_healthy }
+      mailpit: { condition: service_started }
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    image: supporthub/frontend:1.0.0
+    ports:
+      - "8080:80"
+    depends_on:
+      - ticket-service
+      - kb-service
+      - chatbot-service
+    restart: unless-stopped
+
+  # ---------------- Observabilidade ----------------
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    volumes:
+      - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:11.2.0
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/supporthub.json
+    volumes:
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafanadata:/var/lib/grafana
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  redisdata:
+  grafanadata:

@@ -1,0 +1,128 @@
+{
+  "uid": "supporthub-overview",
+  "title": "SupportHub - Visão geral",
+  "description": "Saúde técnica dos microsserviços e indicadores de negócio do help desk",
+  "tags": ["supporthub", "devops"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "10s",
+  "time": { "from": "now-30m", "to": "now" },
+  "panels": [
+    {
+      "id": 100, "type": "row", "title": "Saúde da plataforma", "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 0 }
+    },
+    {
+      "id": 1, "type": "stat", "title": "Instâncias no ar",
+      "description": "Quantidade de réplicas respondendo ao Prometheus (métrica up)",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 5, "w": 6, "x": 0, "y": 1 },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background", "graphMode": "none" },
+      "fieldConfig": { "defaults": { "thresholds": { "mode": "absolute", "steps": [
+        { "color": "red", "value": null }, { "color": "orange", "value": 1 }, { "color": "green", "value": 4 } ] } }, "overrides": [] },
+      "targets": [ { "refId": "A", "expr": "sum(up{job=~\"ticket-service|kb-service|chatbot-service|notification-worker\"})" } ]
+    },
+    {
+      "id": 2, "type": "bargauge", "title": "Réplicas por serviço",
+      "description": "Aumenta quando o HPA do Kubernetes (ou --scale no Compose) cria novas réplicas",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 5, "w": 9, "x": 6, "y": 1 },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "orientation": "horizontal", "displayMode": "gradient" },
+      "fieldConfig": { "defaults": { "min": 0, "max": 6 }, "overrides": [] },
+      "targets": [ { "refId": "A", "expr": "count by (job) (up{job=~\"ticket-service|kb-service|chatbot-service|notification-worker\"} == 1)", "legendFormat": "{{job}}" } ]
+    },
+    {
+      "id": 3, "type": "stat", "title": "Taxa de erros 5xx",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 5, "w": 9, "x": 15, "y": 1 },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "value" },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "decimals": 2, "thresholds": { "mode": "absolute", "steps": [
+        { "color": "green", "value": null }, { "color": "orange", "value": 0.01 }, { "color": "red", "value": 0.05 } ] } }, "overrides": [] },
+      "targets": [ { "refId": "A", "expr": "(sum(rate(http_requests_total{status=~\"5..\"}[5m])) or vector(0)) / clamp_min(sum(rate(http_requests_total[5m])), 0.0001)" } ]
+    },
+    {
+      "id": 4, "type": "timeseries", "title": "Requisições por segundo (por serviço)",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 6 },
+      "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] },
+      "targets": [ { "refId": "A", "expr": "sum by (service) (rate(http_requests_total[1m]))", "legendFormat": "{{service}}" } ]
+    },
+    {
+      "id": 5, "type": "timeseries", "title": "Latência p95 (por serviço)",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 6 },
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+      "targets": [ { "refId": "A", "expr": "histogram_quantile(0.95, sum by (le, service) (rate(http_request_duration_seconds_bucket[5m])))", "legendFormat": "{{service}}" } ]
+    },
+    {
+      "id": 6, "type": "timeseries", "title": "Uso de CPU (por serviço)",
+      "description": "Base para o autoscaling (HPA) no Kubernetes",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 14 },
+      "fieldConfig": { "defaults": { "unit": "percentunit" }, "overrides": [] },
+      "targets": [ { "refId": "A", "expr": "sum by (job) (rate(process_cpu_seconds_total{job=~\"ticket-service|kb-service|chatbot-service|notification-worker\"}[1m]))", "legendFormat": "{{job}}" } ]
+    },
+    {
+      "id": 7, "type": "timeseries", "title": "Fila de eventos (Redis)",
+      "description": "Eventos aguardando o notification-worker e eventos na dead-letter queue",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 14 },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "max(helpdesk_events_queue_size)", "legendFormat": "na fila" },
+        { "refId": "B", "expr": "max(helpdesk_events_dlq_size)", "legendFormat": "dead-letter" }
+      ]
+    },
+    {
+      "id": 101, "type": "row", "title": "Indicadores do help desk", "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 22 }
+    },
+    {
+      "id": 8, "type": "stat", "title": "Chamados abertos agora",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 5, "w": 6, "x": 0, "y": 23 },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "value" },
+      "fieldConfig": { "defaults": { "thresholds": { "mode": "absolute", "steps": [
+        { "color": "green", "value": null }, { "color": "orange", "value": 10 }, { "color": "red", "value": 25 } ] } }, "overrides": [] },
+      "targets": [ { "refId": "A", "expr": "max(helpdesk_tickets_by_status{status=\"aberto\"})" } ]
+    },
+    {
+      "id": 9, "type": "stat", "title": "Perguntas resolvidas pelo bot",
+      "description": "Percentual das perguntas do chat respondidas sem precisar de um atendente",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 5, "w": 6, "x": 6, "y": 23 },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "value" },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "decimals": 0 }, "overrides": [] },
+      "targets": [ { "refId": "A", "expr": "sum(helpdesk_chat_outcomes_total{outcome=\"respondido_bot\"}) / clamp_min(sum(helpdesk_chat_outcomes_total), 1)" } ]
+    },
+    {
+      "id": 10, "type": "piechart", "title": "Chamados por status",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 10, "w": 12, "x": 12, "y": 23 },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "legend": { "displayMode": "table", "placement": "right", "values": ["value"] } },
+      "targets": [ { "refId": "A", "expr": "max by (status) (helpdesk_tickets_by_status)", "legendFormat": "{{status}}" } ]
+    },
+    {
+      "id": 11, "type": "timeseries", "title": "Chamados criados (por prioridade, janela 5 min)",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 28 },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "targets": [ { "refId": "A", "expr": "sum by (priority) (increase(helpdesk_tickets_created_total[5m]))", "legendFormat": "{{priority}}" } ]
+    },
+    {
+      "id": 12, "type": "timeseries", "title": "Resultado do chatbot (janela 5 min)",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 33 },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "targets": [ { "refId": "A", "expr": "sum by (outcome) (increase(helpdesk_chat_outcomes_total[5m]))", "legendFormat": "{{outcome}}" } ]
+    },
+    {
+      "id": 13, "type": "timeseries", "title": "E-mails enviados (por resultado)",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 36 },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "targets": [ { "refId": "A", "expr": "sum by (result) (increase(helpdesk_notifications_total[5m]))", "legendFormat": "{{result}}" } ]
+    }
+  ]
+}

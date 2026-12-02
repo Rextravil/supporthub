@@ -1,0 +1,13 @@
+# Sobrescrita OPCIONAL para depuração: expõe cada API direto no host para
+# acessar o Swagger (/docs). Não use junto com --scale (portas conflitam).
+#   docker compose -f docker-compose.yml -f docker-compose.debug.yml up -d
+#   http://localhost:8001/docs  (ticket-service)
+#   http://localhost:8002/docs  (kb-service)
+#   http://localhost:8003/docs  (chatbot-service)
+services:
+  ticket-service:
+    ports: ["8001:8000"]
+  kb-service:
+    ports: ["8002:8000"]
+  chatbot-service:
+    ports: ["8003:8000"]

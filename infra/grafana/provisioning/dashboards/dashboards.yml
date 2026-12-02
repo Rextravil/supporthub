@@ -1,0 +1,11 @@
+# Diz ao Grafana para carregar automaticamente os dashboards (JSON)
+# que estiverem na pasta /var/lib/grafana/dashboards.
+apiVersion: 1
+providers:
+  - name: SupportHub
+    folder: SupportHub
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 30
+    options:
+      path: /var/lib/grafana/dashboards

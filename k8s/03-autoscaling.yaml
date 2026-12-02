@@ -1,0 +1,102 @@
+# ===================================================================
+# HorizontalPodAutoscaler (HPA): escalabilidade automática.
+#
+# O HPA consulta o metrics-server a cada ~15 s. Se a média de CPU dos
+# pods passar de 70% do "requests.cpu", ele cria réplicas (até o
+# máximo); quando a carga cai, remove réplicas após a janela de
+# estabilização (evita ficar subindo/descendo sem parar).
+#
+# Pré-requisito: metrics-server instalado no cluster
+#   minikube addons enable metrics-server
+#   (Docker Desktop: ver README, seção Kubernetes)
+# ===================================================================
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: ticket-service
+  namespace: supporthub
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: ticket-service }
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: 70 }
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 120
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: kb-service
+  namespace: supporthub
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: kb-service }
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: 70 }
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 120
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: chatbot-service
+  namespace: supporthub
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: chatbot-service }
+  minReplicas: 2
+  maxReplicas: 8
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: 70 }
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 120
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: frontend
+  namespace: supporthub
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: frontend }
+  minReplicas: 2
+  maxReplicas: 4
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: 70 }
+---
+# PodDisruptionBudget: durante manutenção do nó (kubectl drain) o
+# Kubernetes mantém pelo menos 1 pod de cada serviço no ar.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: backend-pdb-ticket
+  namespace: supporthub
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: { app: ticket-service }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: backend-pdb-chatbot
+  namespace: supporthub
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: { app: chatbot-service }
